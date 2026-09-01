@@ -3,22 +3,18 @@
 # So that I made this script to simply my work
 # I need to just click, click, wait and done
 
-Clear-Host
+# Importing needed modules
+Import-Module -Name $PSScriptRoot\modules\Console -Force
+Import-Module -Name $PSScriptRoot\modules\Machine -Force
+Import-Module -Name $PSScriptRoot\modules\PrettyOutput -Force
 
+# Tweak modules
+Import-Module -Name $PSScriptRoot\modules\Tweaks\DesktopLooks -Force
+
+# Global variabels
 $Title = "TWEAK DONG - v0.0.1"
-$host.UI.RawUI.WindowTitle = $Title
-$WindowSize = $host.UI.RawUI.WindowSize # Get current powershell window size
-
-$ComputerInfo = [ordered]@{}
-
-# Changed status
-$IsChanged = $false
-$ChangedStrings = @{
-    $true = "Changes occur"
-    $false = "No changes"
-}
-
-# Tweaking information (You can modify as you need!)
+$ComputerInfo = $Null
+$TweakCount = 4
 $Tweaks = [ordered]@{
     "Install Softwares" = [ordered]@{
         "Install WinGet (latest version from https://github.com/microsoft/winget-cli" = $Null
@@ -26,173 +22,126 @@ $Tweaks = [ordered]@{
     }
     "Ordinary Windows Tweaks" = [ordered]@{
         "Personalize" = [ordered]@{
-            "Change Desktop Wallpaper" = $Null
-            "Change Desktop Color" = $Null
+            "Desktop looks" = [ordered]@{
+				"Wallpaper Path" = { Set-Wallpaper }
+			}
         }
     }
     "Advanced Windows Tweaks" = [ordered]@{
         "Windows Update" = $Null
     }
 }
-$TweakCount = 1
 
-function ToggleChangedStatus {
-    $IsChanged = ! $IsChanged
-}
+################################
+# Main logic
+################################
 
-function GetTweakingCountString {
-    return "$TweakCount tweaks available"
-}
-
-function PrintNewLine {
-    param (
-        [int]$Count
-    )
-
-    for ($i = 0; $i -lt $Count; $i += 1) {
-        Write-Host
-    }
-}
-
-function PrintLineWithTitle {
-    param (
-        [string]$Title,
-        [string]$LineChar
-    )
-
-    $HalfOfTitleLength = [Math]::Floor($WindowSize.Width / 2 - ($Title.Length / 2))
-
-    Write-Host (($LineChar * $HalfOfTitleLength) + $Title + ($LineChar * $HalfOfTitleLength))
-}
-
-function PrintLine {
-    param (
-        [string]$LineChar
-    )
-
-    Write-Host ($LineChar * $WindowSize.Width)
-}
-
-function GetComputerInfo {
-    $ComputerInfoTemp = Get-ComputerInfo
-
-    $ComputerInfo["User"] = $ComputerInfoTemp.WindowsRegisteredOwner
-    $ComputerInfo["Computer-name"] = $ComputerInfoTemp.CsName
-    $ComputerInfo["Computer"] = $ComputerInfoTemp.CsModel
-    $ComputerInfo["Timezone"] = $ComputerInfoTemp.TimeZone
-    $ComputerInfo["OS"] = $ComputerInfoTemp.WindowsProductName
-    $ComputerInfo["Version"] = $ComputerInfoTemp.OsVersion
-    $ComputerInfo["Arch"] = $ComputerInfoTemp.OsArchitecture
-}
-
-function PrintList {
-    param (
-        [array]$List,
-        [int]$CountFrom
-    )
-
-    for ($i = 1; $i -le $List.Length; $i++) {
-        Write-Host -ForegroundColor White "[$($i+$CountFrom)] $($List[$i-1])"
-    }
-}
-
-function PrintHeader {
-    $LongestLengthKey = ([array]$ComputerInfo.Keys | Measure-Object -Maximum -Property Length).Maximum
-    $LongestLengthValue = ([array]$ComputerInfo.Values | Measure-Object -Maximum -Property Length).Maximum
-    $CenterValue = [Math]::Floor(($LongestLengthKey + $LongestLengthValue + 3) / 2) # 3 means " : "
-    $StatusLength = (GetTweakingCountString).Length + $ChangedStrings[$IsChanged].Length + 2 # +2 for whitespace
-
-    PrintLineWithTitle -Title $Title -LineChar "-"
-
-    PrintNewLine -Count 1
-
-    # Printing numbers of computer information
-    $ComputerInfo.GetEnumerator() | ForEach-Object {
-        $Output = "{0, -$LongestLengthKey} : {1}" -f $_.Key, $_.Value
-
-        Write-Host (
-            " " * ($WindowSize.Width / 2 - $CenterValue) + $Output
-        )
-    }
-
-    PrintNewLine -Count 1
-    
-    Write-Host -NoNewLine (" " * [Math]::Floor(($WindowSize.Width / 2 - ($StatusLength / 2)))) # Padding first for status
-    Write-Host -NoNewLine -ForegroundColor White -BackgroundColor Blue (GetTweakingCountString)
-    Write-Host -NoNewLine " " # Whitespace
-    if ($IsChanged -eq $true) {
-        Write-Host -NoNewline -ForegroundColor White -BackgroundColor Red $ChangedStrings[$true]
-    } else {
-        Write-Host -NoNewline -ForegroundColor White -BackgroundColor Green $ChangedStrings[$false]
-    }
-
-    PrintNewLine -Count 1
-}
-
-function PrintSelectionList {
-    param (
-        $DictionaryList
-    )
-
-    $CountList = 0
-
-    foreach ($key in $DictionaryList.Keys) {
-        $Selections = [array]$DictionaryList[$key].Keys
-
-        PrintLineWithTitle -Title $key -LineChar "-"
-
-        PrintList -List $Selections -CountFrom $CountList
-        $CountList += $Selections.Length
-    }
-}
-
-Write-Host -ForegroundColor Cyan "Welcome buddy!"
-
-Write-Host -ForegroundColor White "Obtaining this computer informations.."
-GetComputerInfo
-
-$PrevContext = $Null
 $Context = $Tweaks
-[int]$UserChoice = $Null
-$ActualSelection = $Null
+$Contexts = [System.Collections.ArrayList]@($Context)
+[int]$UserChoice = -1
+$Looping = $True
 
-while ($true) {
+Clear-Host
+Set-Title -Title $Title
+
+Write-Script -ForegroundColor White -String ' /$$$$$$$$ /$$      /$$ /$$$$$$$$  /$$$$$$  /$$   /$$       /$$$$$$$   /$$$$$$  /$$   /$$  /$$$$$$'
+Write-Script -ForegroundColor White -String '|__  $$__/| $$  /$ | $$| $$_____/ /$$__  $$| $$  /$$/      | $$__  $$ /$$__  $$| $$$ | $$ /$$__  $$'
+Write-Script -ForegroundColor White -String '   | $$   | $$ /$$$| $$| $$      | $$  \ $$| $$ /$$/       | $$  \ $$| $$  \ $$| $$$$| $$| $$  \__/'
+Write-Script -ForegroundColor White -String '   | $$   | $$/$$ $$ $$| $$$$$   | $$$$$$$$| $$$$$/        | $$  | $$| $$  | $$| $$ $$ $$| $$ /$$$$'
+Write-Script -ForegroundColor White -String '   | $$   | $$$$_  $$$$| $$__/   | $$__  $$| $$  $$        | $$  | $$| $$  | $$| $$  $$$$| $$|_  $$'
+Write-Script -ForegroundColor White -String '   | $$   | $$$/ \  $$$| $$      | $$  | $$| $$\  $$       | $$  | $$| $$  | $$| $$\  $$$| $$  \ $$'
+Write-Script -ForegroundColor White -String '   | $$   | $$/   \  $$| $$$$$$$$| $$  | $$| $$ \  $$      | $$$$$$$/|  $$$$$$/| $$ \  $$|  $$$$$$/'
+Write-Script -ForegroundColor White -String '   |__/   |__/     \__/|________/|__/  |__/|__/  \__/      |_______/  \______/ |__/  \__/ \______/ '
+Write-NewLine -Count 1
+Write-Script -ForegroundColor White -String " $($Title) - Created by: Diandra :3"
+Write-NewLine -Count 1
+
+$ComputerInfo = Get-MachineInfo
+Write-Script -Level Success -String "This machine info obtained"
+
+Write-Script -NoNewLine -Level Info -String "Entering the main menu of this script"
+Start-Sleep -Seconds 1
+while ($Looping) {
     Clear-Host
 
-    if ($Context -eq $Tweaks) {
-        PrintHeader
-        PrintNewLine -Count 1
+	if ($Context -eq $Tweaks) {
+        Write-ScriptHeader -ComputerInfo $ComputerInfo -TweakCount $TweakCount
+        Write-NewLine -Count 1
     }
 
-    PrintSelectionList -DictionaryList $Context # Print tweaks list
+    Write-SelectionList -DictionaryList $Context # Print tweaks list
     
     try {
-        PrintNewLine -Count 1
-        Write-Host -NoNewline -Foreground White "Your choice: "
+        Write-NewLine -Count 1
+		if ($Contexts.Count -le 1) {
+			Write-Script -ForegroundColor White -String "[0] Exit"
+		}
+		else {
+			Write-Script -ForegroundColor White -String "[0] Back"
+		}
+        Write-NewLine -Count 1
+
+		Write-Script -NoNewLine -ForegroundColor Yellow -String "Select> "
         $UserChoice = Read-Host
     }
     catch {
-        Write-Host "Mm, you just input non-integer right? i know it"
+		Write-NewLine -Count 1
+        
+		Write-Script -Level Error -String "Mm, you just input non-integer right? i know it"
         Start-Sleep -Seconds 1
         continue
     }
 
-    $Count = 0
+	if ($UserChoice -gt 0) {
+		$ActualSelection = $Null
+		$Count = 0
 
-    foreach ($selection in $Context.Keys) {
-        $SelectionCount = $Context[$selection].Count
+		foreach ($Selection in $Context.GetEnumerator()) {
+			$Name = $Selection.Name
+			$Value = $Selection.Value
 
-        if ($UserChoice -le ($SelectionCount + $Count)) {
-            Write-Host "Pasti $($Context[$selection][$UserChoice-$Count])"
-            $ActualSelection = $Context[$selection][$UserChoice-$Count]
-            break
-        }
+			if (($UserChoice-$Count) -le $Value.Count) {
+				$ActualSelection = $Value[$UserChoice-1-$Count]	
+				break
+			}
+		
+			$Count += $Value.Count
+		}
+		
+		if ($ActualSelection) {
+			$SelectionType = $ActualSelection.GetType().Name
 
-        $Count += $SelectionCount
-    }
+			if ($SelectionType -eq "OrderedDictionary") {
+				$Contexts.Add($ActualSelection)
+				$Context = $Contexts[-1]
+			}
+			elseif ($SelectionType -eq "ScriptBlock") {
+				Clear-Host
+				Invoke-Command -ScriptBlock $ActualSelection
+			}
+		}
+		else {
+			Write-NewLine -Count 1
 
-    exit
+			Write-Script -Level Error -String "Either it doesn''t exists or out of list range"
+			Start-Sleep -Seconds 2
+		}
+	}
+	else {
+		$Contexts.RemoveAt($Contexts.Count-1)
 
-    $PrevContext = $Context
-    $Context = $ActualSelection
+		if ($Contexts.Count -gt 0) {
+			$Context = $Contexts[-1]
+		}
+		else {
+			break
+		}
+	}
 }
+
+Clear-Host
+Set-PrevTitle
+Write-Script -Level Success -String "Cleanup finished"
+
+Write-NewLine -Count 1
+Write-Script -ForegroundColor White -String "Thank you for using our script!"
